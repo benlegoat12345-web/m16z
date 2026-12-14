@@ -3,6 +3,7 @@ import {
 } from "./util.js";
 import { getUser, login, callback, logout, sameOrigin } from "./auth.js";
 import { showDashboard, claim, save, upload, serveCdn } from "./dashboard.js";
+import { landing } from "./landing.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -99,11 +100,4 @@ ${linkHtml}
 </main>`;
 
   return layout(`${p.display_name || p.username} | m16.wtf`, body, theme, extra);
-}
-
-function landing() {
-  return layout(
-    "m16.wtf",
-    `<main><img class="logo" src="/favicon.svg" alt="m16"><h1>m16.wtf</h1><p class="bio">Your link in bio, your way.</p><a class="link" href="/login">Log in with Discord</a></main>`
-  );
 }
