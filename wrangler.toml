@@ -1,21 +1,11 @@
-name = "m16"
-main = "src/index.js"
-compatibility_date = "2025-01-01"
-
-# Domaine custom (le domaine doit être dans ton compte Cloudflare)
-routes = [
-  { pattern = "m16.wtf", custom_domain = true },
-  { pattern = "www.m16.wtf", custom_domain = true }
-]
-
 [[d1_databases]]
 binding = "DB"
 database_name = "m16-db"
-database_id = "REMPLACE_PAR_ID_D1"
+database_id = "6f4d13ed-3b31-4635-8738-44f46f96c136"
 
 [[kv_namespaces]]
 binding = "CACHE"
-id = "REMPLACE_PAR_ID_KV"
+id = "41f1d76366a3445bb53e15cbce866457"
 
 [[r2_buckets]]
 binding = "ASSETS"
