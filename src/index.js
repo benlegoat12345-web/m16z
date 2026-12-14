@@ -68,7 +68,7 @@ function safeUrl(value, { httpsOnly = false } = {}) {
   return "";
 }
 
-// pour insérer une URL dans url('...') en CSS sans pouvoir en sortir
+// safely embed a URL inside url('...') in CSS
 function cssUrl(href) {
   return href.replace(/['"()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
 }
@@ -103,7 +103,7 @@ function json(data, status = 200) {
 
 function notFound() {
   return page(
-    layout("404", "<main><h1>404</h1><p>Cette page n'existe pas.</p></main>", {
+    layout("404 | m16.wtf", "<main><h1>404</h1><p>This page doesn't exist.</p></main>", {
       bg: "#0b0b0f", text: "#f2f2f5", accent: "#ff3b5c"
     }),
     404
@@ -112,7 +112,7 @@ function notFound() {
 
 function layout(title, body, theme, extraStyle = "") {
   return `<!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -150,12 +150,14 @@ function renderProfile(p, links) {
     .map((l) => `<a class="link" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(l.label || l.href)}</a>`)
     .join("");
 
+  const views = Number(p.views) + 1;
+
   const body = `<main>
 ${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="">` : ""}
 <h1>${esc(p.display_name || p.username)}</h1>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}
 ${linkHtml}
-<div class="views">${Number(p.views) + 1} vues</div>
+<div class="views">${views} ${views === 1 ? "view" : "views"}</div>
 </main>`;
 
   return layout(`${p.display_name || p.username} | m16.wtf`, body, theme, extra);
@@ -164,7 +166,7 @@ ${linkHtml}
 function landing() {
   return layout(
     "m16.wtf",
-    `<main><h1>m16.wtf</h1><p class="bio">Bientôt disponible.</p></main>`,
+    `<main><h1>m16.wtf</h1><p class="bio">Coming soon.</p></main>`,
     { bg: "#0b0b0f", text: "#f2f2f5", accent: "#ff3b5c" }
   );
 }
