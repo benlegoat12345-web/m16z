@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0b0b0f"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#1d1d26" stroke-width="4"/>
+  <g transform="translate(-3 0)">
+    <g fill="none" stroke="#f2f2f5" stroke-width="26" stroke-linejoin="miter" stroke-miterlimit="10">
+      <polyline points="96,332 96,180 156,250 216,180 216,332"/>
+      <polyline points="268,214 304,180 304,332"/>
+    </g>
+    <g fill="#f2f2f5">
+      <rect x="353" y="167" width="82" height="26"/>
+      <rect x="353" y="167" width="26" height="178"/>
+      <rect x="353" y="319" width="82" height="26"/>
+      <rect x="409" y="243" width="26" height="102"/>
+      <rect x="353" y="243" width="82" height="26"/>
+    </g>
+  </g>
+  <rect x="80" y="372" width="352" height="10" fill="#ff3b5c"/>
+  <rect x="80" y="396" width="64" height="10" fill="#ff3b5c"/>
+</svg>

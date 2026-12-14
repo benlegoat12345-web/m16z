@@ -1,144 +1,82 @@
-const RESERVED = new Set([
-  "admin", "api", "login", "logout", "register", "signup", "dashboard", "settings",
-  "about", "terms", "privacy", "tos", "help", "support", "contact", "abuse",
-  "assets", "static", "premium", "pricing", "www", "m16", "root", "null", "undefined"
-]);
-
-const SECURITY_HEADERS = {
-  "Content-Security-Policy":
-    "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; media-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin"
-};
+import {
+  RESERVED, esc, safeUrl, mediaUrl, cssUrl, parseTheme, page, json, redirect, layout
+} from "./util.js";
+import { getUser, login, callback, logout, sameOrigin } from "./auth.js";
+import { showDashboard, claim, save, upload, serveCdn } from "./dashboard.js";
 
 export default {
   async fetch(request, env, ctx) {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed", { status: 405 });
+    try {
+      return await route(request, env, ctx);
+    } catch (err) {
+      console.error(err);
+      return page(layout("Error | m16.wtf", "<main><h1>Something went wrong</h1><p class=\"bio\">Please try again later.</p></main>"), 500);
     }
-
-    const { pathname } = new URL(request.url);
-
-    if (pathname === "/") return page(landing());
-    if (pathname === "/api/health") return json({ ok: true });
-
-    const match = pathname.match(/^\/([A-Za-z0-9_]{1,20})\/?$/);
-    if (!match) return notFound();
-
-    const username = match[1].toLowerCase();
-    if (RESERVED.has(username)) return notFound();
-
-    const profile = await env.DB
-      .prepare(
-        "SELECT id, username, display_name, bio, avatar_url, background_url, theme, views FROM profiles WHERE username = ? AND suspended = 0"
-      )
-      .bind(username)
-      .first();
-    if (!profile) return notFound();
-
-    const { results: links } = await env.DB
-      .prepare("SELECT label, url FROM links WHERE profile_id = ? ORDER BY position LIMIT 30")
-      .bind(profile.id)
-      .all();
-
-    ctx.waitUntil(
-      env.DB.prepare("UPDATE profiles SET views = views + 1 WHERE id = ?").bind(profile.id).run()
-    );
-
-    return page(renderProfile(profile, links));
   }
 };
 
-/* ---------- helpers ---------- */
+async function route(request, env, ctx) {
+  const { pathname } = new URL(request.url);
+  const method = request.method;
 
-function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+  // ----- POST routes (dashboard actions) -----
+  if (method === "POST") {
+    if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+    if (pathname === "/logout") return logout(request, env);
+    const actions = { "/dashboard/claim": claim, "/dashboard/save": save, "/dashboard/upload": upload };
+    const action = actions[pathname];
+    if (!action) return new Response("Not found", { status: 404 });
+    const user = await getUser(request, env);
+    if (!user) return redirect("/login");
+    return action(request, env, user);
+  }
 
-function safeUrl(value, { httpsOnly = false } = {}) {
-  try {
-    const u = new URL(value);
-    if (u.protocol === "https:" || (!httpsOnly && u.protocol === "http:")) return u.href;
-  } catch {}
-  return "";
-}
+  if (method !== "GET" && method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
-// safely embed a URL inside url('...') in CSS
-function cssUrl(href) {
-  return href.replace(/['"()\\\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
-}
+  // ----- GET routes -----
+  if (pathname === "/") return page(landing());
+  if (pathname === "/api/health") return json({ ok: true });
+  if (pathname === "/login") return login(request, env);
+  if (pathname === "/auth/callback") return callback(request, env);
+  if (pathname.startsWith("/cdn/")) return serveCdn(env, pathname);
+  if (pathname === "/dashboard") {
+    const user = await getUser(request, env);
+    if (!user) return redirect("/login", 302);
+    return showDashboard(request, env, user);
+  }
 
-function safeColor(value, fallback) {
-  return typeof value === "string" && /^#[0-9a-fA-F]{3,8}$/.test(value) ? value : fallback;
-}
+  // ----- public profile: /username -----
+  const match = pathname.match(/^\/([A-Za-z0-9_]{1,20})\/?$/);
+  if (!match) return notFound();
+  const username = match[1].toLowerCase();
+  if (RESERVED.has(username)) return notFound();
 
-function parseTheme(raw) {
-  let t = {};
-  try { t = JSON.parse(raw || "{}"); } catch {}
-  return {
-    bg: safeColor(t.bg, "#0b0b0f"),
-    text: safeColor(t.text, "#f2f2f5"),
-    accent: safeColor(t.accent, "#ff3b5c")
-  };
-}
+  const profile = await env.DB
+    .prepare(
+      "SELECT id, username, display_name, bio, avatar_url, background_url, theme, views FROM profiles WHERE username = ? AND suspended = 0"
+    )
+    .bind(username)
+    .first();
+  if (!profile) return notFound();
 
-function page(html, status = 200) {
-  return new Response(html, {
-    status,
-    headers: { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS }
-  });
-}
+  const { results: links } = await env.DB
+    .prepare("SELECT label, url FROM links WHERE profile_id = ? ORDER BY position LIMIT 30")
+    .bind(profile.id)
+    .all();
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json", ...SECURITY_HEADERS }
-  });
+  ctx.waitUntil(env.DB.prepare("UPDATE profiles SET views = views + 1 WHERE id = ?").bind(profile.id).run());
+
+  return page(renderProfile(profile, links));
 }
 
 function notFound() {
-  return page(
-    layout("404 | m16.wtf", "<main><h1>404</h1><p>This page doesn't exist.</p></main>", {
-      bg: "#0b0b0f", text: "#f2f2f5", accent: "#ff3b5c"
-    }),
-    404
-  );
-}
-
-function layout(title, body, theme, extraStyle = "") {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-background:${theme.bg};color:${theme.text};font-family:system-ui,-apple-system,Segoe UI,sans-serif;${extraStyle}}
-main{width:100%;max-width:420px;padding:32px 20px;text-align:center}
-img.avatar{width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid ${theme.accent}}
-h1{margin:16px 0 4px;font-size:1.6rem}
-p.bio{margin:0 0 24px;opacity:.8}
-a.link{display:block;margin:10px 0;padding:14px 18px;border-radius:12px;text-decoration:none;
-color:${theme.text};border:1px solid ${theme.accent};background:rgba(255,255,255,.04);transition:transform .15s,background .15s}
-a.link:hover{transform:translateY(-2px);background:${theme.accent}}
-.views{margin-top:28px;font-size:.8rem;opacity:.5}
-</style>
-</head>
-<body>${body}</body>
-</html>`;
+  return page(layout("404 | m16.wtf", "<main><h1>404</h1><p class=\"bio\">This page doesn't exist.</p></main>"), 404);
 }
 
 function renderProfile(p, links) {
   const theme = parseTheme(p.theme);
-  const bg = safeUrl(p.background_url, { httpsOnly: true });
-  const avatar = safeUrl(p.avatar_url, { httpsOnly: true });
+  const bg = mediaUrl(p.background_url);
+  const avatar = mediaUrl(p.avatar_url);
 
   const extra = bg
     ? `background-image:url('${cssUrl(bg)}');background-size:cover;background-position:center;`
@@ -166,7 +104,6 @@ ${linkHtml}
 function landing() {
   return layout(
     "m16.wtf",
-    `<main><h1>m16.wtf</h1><p class="bio">Coming soon.</p></main>`,
-    { bg: "#0b0b0f", text: "#f2f2f5", accent: "#ff3b5c" }
+    `<main><img class="logo" src="/favicon.svg" alt="m16"><h1>m16.wtf</h1><p class="bio">Your link in bio, your way.</p><a class="link" href="/login">Log in with Discord</a></main>`
   );
 }
