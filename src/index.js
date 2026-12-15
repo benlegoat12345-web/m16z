@@ -1,8 +1,8 @@
-import {
-  RESERVED, esc, safeUrl, mediaUrl, cssUrl, parseTheme, page, json, redirect, layout
-} from "./util.js";
-import { getUser, login, callback, logout, sameOrigin } from "./auth.js";
-import { showDashboard, claim, save, upload, serveCdn } from "./dashboard.js";
+import { RESERVED, page, json, redirect, layout, profileCsp } from "./util.js";
+import { getUser, login, callback, logout, sameOrigin, randomToken } from "./auth.js";
+import { showDashboard, claim, save, upload, remove, preview, serveCdn } from "./dashboard.js";
+import { renderProfile } from "./profile.js";
+import { parseStoredTheme } from "./themes.js";
 import { landing } from "./landing.js";
 
 export default {
@@ -24,7 +24,13 @@ async function route(request, env, ctx) {
   if (method === "POST") {
     if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
     if (pathname === "/logout") return logout(request, env);
-    const actions = { "/dashboard/claim": claim, "/dashboard/save": save, "/dashboard/upload": upload };
+    const actions = {
+      "/dashboard/claim": claim,
+      "/dashboard/save": save,
+      "/dashboard/upload": upload,
+      "/dashboard/remove": remove,
+      "/dashboard/preview": preview
+    };
     const action = actions[pathname];
     if (!action) return new Response("Not found", { status: 404 });
     const user = await getUser(request, env);
@@ -39,7 +45,7 @@ async function route(request, env, ctx) {
   if (pathname === "/api/health") return json({ ok: true });
   if (pathname === "/login") return login(request, env);
   if (pathname === "/auth/callback") return callback(request, env);
-  if (pathname.startsWith("/cdn/")) return serveCdn(env, pathname);
+  if (pathname.startsWith("/cdn/")) return serveCdn(request, env, pathname);
   if (pathname === "/dashboard") {
     const user = await getUser(request, env);
     if (!user) return redirect("/login", 302);
@@ -54,7 +60,7 @@ async function route(request, env, ctx) {
 
   const profile = await env.DB
     .prepare(
-      "SELECT id, username, display_name, bio, avatar_url, background_url, theme, views FROM profiles WHERE username = ? AND suspended = 0"
+      "SELECT id, username, display_name, bio, avatar_url, background_url, music_url, theme, views FROM profiles WHERE username = ? AND suspended = 0"
     )
     .bind(username)
     .first();
@@ -67,37 +73,11 @@ async function route(request, env, ctx) {
 
   ctx.waitUntil(env.DB.prepare("UPDATE profiles SET views = views + 1 WHERE id = ?").bind(profile.id).run());
 
-  return page(renderProfile(profile, links));
+  const nonce = randomToken(16);
+  const html = renderProfile(profile, links, parseStoredTheme(profile.theme), { nonce });
+  return page(html, 200, profileCsp(nonce));
 }
 
 function notFound() {
   return page(layout("404 | m16.wtf", "<main><h1>404</h1><p class=\"bio\">This page doesn't exist.</p></main>"), 404);
-}
-
-function renderProfile(p, links) {
-  const theme = parseTheme(p.theme);
-  const bg = mediaUrl(p.background_url);
-  const avatar = mediaUrl(p.avatar_url);
-
-  const extra = bg
-    ? `background-image:url('${cssUrl(bg)}');background-size:cover;background-position:center;`
-    : "";
-
-  const linkHtml = links
-    .map((l) => ({ label: l.label, href: safeUrl(l.url) }))
-    .filter((l) => l.href)
-    .map((l) => `<a class="link" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(l.label || l.href)}</a>`)
-    .join("");
-
-  const views = Number(p.views) + 1;
-
-  const body = `<main>
-${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="">` : ""}
-<h1>${esc(p.display_name || p.username)}</h1>
-${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}
-${linkHtml}
-<div class="views">${views} ${views === 1 ? "view" : "views"}</div>
-</main>`;
-
-  return layout(`${p.display_name || p.username} | m16.wtf`, body, theme, extra);
 }
