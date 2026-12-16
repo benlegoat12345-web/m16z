@@ -1,6 +1,9 @@
-import { RESERVED, page, json, redirect, layout, profileCsp } from "./util.js";
+import { RESERVED, page, json, redirect, layout, profileCsp, safeUrl } from "./util.js";
 import { getUser, login, callback, logout, sameOrigin, randomToken } from "./auth.js";
-import { showDashboard, claim, save, upload, remove, preview, serveCdn } from "./dashboard.js";
+import { showDashboard, claim, save, preview, username as renameUser, exportData, deleteAccount } from "./dashboard.js";
+import { upload, remove, serveCdn } from "./media.js";
+import { isBot, recordView, recordClick } from "./stats.js";
+import { badgesFor } from "./badges.js";
 import { renderProfile } from "./profile.js";
 import { parseStoredTheme } from "./themes.js";
 import { landing } from "./landing.js";
@@ -29,6 +32,8 @@ async function route(request, env, ctx) {
       "/dashboard/save": save,
       "/dashboard/upload": upload,
       "/dashboard/remove": remove,
+      "/dashboard/username": renameUser,
+      "/dashboard/delete": deleteAccount,
       "/dashboard/preview": preview
     };
     const action = actions[pathname];
@@ -52,6 +57,24 @@ async function route(request, env, ctx) {
     return showDashboard(request, env, user);
   }
 
+  if (pathname === "/dashboard/export") {
+    const user = await getUser(request, env);
+    return user ? exportData(request, env, user) : redirect("/login", 302);
+  }
+
+  // ----- tracked link click: /out/<id> -----
+  const out = pathname.match(/^\/out\/(\d{1,12})$/);
+  if (out) {
+    const l = await env.DB
+      .prepare("SELECT l.url, l.profile_id FROM links l JOIN profiles p ON p.id = l.profile_id WHERE l.id = ? AND p.suspended = 0 AND p.hidden = 0")
+      .bind(Number(out[1]))
+      .first();
+    const target = l && safeUrl(l.url);
+    if (!target) return notFound();
+    if (!isBot(request)) ctx.waitUntil(recordClick(env, l.profile_id, l.url));
+    return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  }
+
   // ----- public profile: /username -----
   const match = pathname.match(/^\/([A-Za-z0-9_]{1,20})\/?$/);
   if (!match) return notFound();
@@ -60,21 +83,24 @@ async function route(request, env, ctx) {
 
   const profile = await env.DB
     .prepare(
-      "SELECT id, username, display_name, bio, avatar_url, background_url, music_url, theme, views FROM profiles WHERE username = ? AND suspended = 0"
+      "SELECT p.id, p.user_id, p.username, p.display_name, p.bio, p.location, p.avatar_url, p.background_url, p.music_url, p.theme, p.views, u.plan FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.username = ? AND p.suspended = 0 AND p.hidden = 0"
     )
     .bind(username)
     .first();
   if (!profile) return notFound();
 
   const { results: links } = await env.DB
-    .prepare("SELECT label, url FROM links WHERE profile_id = ? ORDER BY position LIMIT 30")
+    .prepare("SELECT id, type, label, url FROM links WHERE profile_id = ? ORDER BY position LIMIT 40")
     .bind(profile.id)
     .all();
 
-  ctx.waitUntil(env.DB.prepare("UPDATE profiles SET views = views + 1 WHERE id = ?").bind(profile.id).run());
+  const counted = method === "GET" && !isBot(request);
+  if (counted) ctx.waitUntil(recordView(env, profile.id, request.cf && request.cf.country));
+  const views = Number(profile.views) + (counted ? 1 : 0);
 
+  const badges = badgesFor({ userId: profile.user_id, plan: profile.plan, profile, linkCount: links.length, views });
   const nonce = randomToken(16);
-  const html = renderProfile(profile, links, parseStoredTheme(profile.theme), { nonce });
+  const html = renderProfile({ ...profile, views }, links, parseStoredTheme(profile.theme), { nonce, badges });
   return page(html, 200, profileCsp(nonce));
 }
 
