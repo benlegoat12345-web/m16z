@@ -48,7 +48,16 @@ export function normalizeTheme(src) {
     enter: flag(s.enter, 0),
     enterText: String(s.enterText ?? "click to enter").trim().slice(0, 40) || "click to enter",
     dim: num(s.dim, 0, 80, 0),
-    volume: num(s.volume, 0, 100, 50)
+    volume: num(s.volume, 0, 100, 50),
+    linkStyle: pick(s.linkStyle, ["soft", "outline", "solid", "minimal"], "soft"),
+    avatarShape: pick(s.avatarShape, ["circle", "rounded", "square"], "circle"),
+    align: pick(s.align, ["center", "left"], "center"),
+    blur: num(s.blur, 0, 40, 18),
+    glow: flag(s.glow, 0),
+    showViews: flag(s.showViews, 1),
+    showBadges: flag(s.showBadges, 1),
+    noindex: flag(s.noindex, 0),
+    musicTitle: String(s.musicTitle ?? "").trim().slice(0, 40)
   };
 }
 
@@ -71,6 +80,12 @@ export function formToTheme(form) {
     enter: g("enter") ? 1 : 0,
     enterText: g("enterText"),
     dim: g("dim"),
-    volume: g("volume")
+    volume: g("volume"),
+    linkStyle: g("linkStyle"), avatarShape: g("avatarShape"), align: g("align"), blur: g("blur"),
+    glow: g("glow") ? 1 : 0,
+    showViews: g("showViews") ? 1 : 0,
+    showBadges: g("showBadges") ? 1 : 0,
+    noindex: g("noindex") ? 1 : 0,
+    musicTitle: g("musicTitle")
   });
 }
