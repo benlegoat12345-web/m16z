@@ -13,7 +13,7 @@ body{min-height:100vh;display:flex;align-items:center;justify-content:center;bac
 .dim{position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,var(--dim))}
 #fx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 #card{position:relative;z-index:1;width:100%;max-width:440px;margin:24px;padding:34px 24px 26px;text-align:center;border-radius:24px;transition:transform .15s ease-out}
-.card-glass #card{background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16);box-shadow:0 20px 60px -20px rgba(0,0,0,.6)}
+.card-glass #card{background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(var(--blur));backdrop-filter:blur(var(--blur));border:1px solid rgba(255,255,255,.16);box-shadow:0 20px 60px -20px rgba(0,0,0,.6)}
 .card-solid #card{background:color-mix(in srgb,var(--text) 7%,transparent);border:1px solid color-mix(in srgb,var(--text) 16%,transparent)}
 .card-none #card{background:none;border:0}
 .avatar{width:112px;height:112px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);box-shadow:0 0 28px color-mix(in srgb,var(--accent) 45%,transparent)}
@@ -37,6 +37,22 @@ border:1px solid color-mix(in srgb,var(--text) 25%,transparent);background:color
 .nocur,.nocur *{cursor:none!important}
 #cur{position:fixed;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--accent);pointer-events:none;z-index:99}
 #cur2{position:fixed;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;pointer-events:none;z-index:98;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 50%,transparent),transparent 70%)}
+.al-left #card{text-align:left}
+.sh-rounded .avatar{border-radius:28px}.sh-square .avatar{border-radius:6px}
+.glow h1{text-shadow:0 0 20px var(--accent)}
+.sub{margin:-2px 0 12px;font-size:.84rem;opacity:.6}
+.badges{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 14px}.al-left .badges,.al-left .socials{justify-content:flex-start}
+.tag{font-size:.7rem;padding:3px 9px;border-radius:99px;border:1px solid color-mix(in srgb,var(--text) 22%,transparent);opacity:.85}
+.socials{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 20px}
+a.chip{padding:6px 13px;border-radius:99px;font-size:.82rem;text-decoration:none;color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);transition:background .15s}
+a.chip:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.ls-outline a.link{background:none}
+.ls-solid a.link{background:var(--accent);color:var(--bg);border-color:transparent}
+.ls-solid a.link:hover{background:var(--accent);filter:brightness(1.12)}
+.ls-minimal a.link{background:none;border:0;border-bottom:1px solid color-mix(in srgb,var(--text) 25%,transparent);border-radius:0;padding-left:2px;padding-right:2px}
+.ls-minimal a.link:hover{background:none;box-shadow:none;border-bottom-color:var(--accent)}
+.foot{margin-top:22px;font-size:.72rem;opacity:.45}.foot a{color:inherit}
+#mt{position:fixed;right:68px;bottom:27px;z-index:40;font-size:.78rem;opacity:.7;max-width:50vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 `;
 
 const JS = `(()=>{
@@ -117,7 +133,7 @@ if(d.tilt==='1'&&fine&&!rm){
 }
 })();`;
 
-export function renderProfile(p, links, theme, { nonce, preview = false } = {}) {
+export function renderProfile(p, links, theme, { nonce, preview = false, badges = [] } = {}) {
   const bgUrl = mediaUrl(p.background_url);
   const isVideo = !!bgUrl && VIDEO_RE.test(bgUrl);
   const avatar = mediaUrl(p.avatar_url);
@@ -125,7 +141,7 @@ export function renderProfile(p, links, theme, { nonce, preview = false } = {}) 
   const music = !preview && musicRaw && AUDIO_RE.test(musicRaw) ? musicRaw : "";
   const name = p.display_name || p.username;
   const bio = p.bio || "";
-  const views = preview ? Number(p.views) : Number(p.views) + 1;
+  const views = Number(p.views);
 
   const bgHtml = bgUrl
     ? isVideo
@@ -133,14 +149,17 @@ export function renderProfile(p, links, theme, { nonce, preview = false } = {}) 
       : `<div class="bgl" style="background-image:url('${cssUrl(bgUrl)}')"></div>`
     : "";
 
-  const linkHtml = links
-    .map((l) => ({ label: l.label, href: safeUrl(l.url) }))
-    .filter((l) => l.href)
-    .map((l) => `<a class="link" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(l.label || l.href)}</a>`)
-    .join("");
+  // saved links are tracked through /out/<id>; unsaved (preview) links point straight at the target
+  const hrefOf = (l) => (l.id ? `/out/${Number(l.id)}` : safeUrl(l.url));
+  const valid = links.filter((l) => safeUrl(l.url));
+  const anchor = (l, cls) => `<a class="${cls}" href="${esc(hrefOf(l))}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(l.label || l.url)}</a>`;
+  const socialHtml = valid.filter((l) => l.type && l.type !== "custom").map((l) => anchor(l, "chip")).join("");
+  const linkHtml = valid.filter((l) => !l.type || l.type === "custom").map((l) => anchor(l, "link")).join("");
 
   const bgfill = theme.grad ? `linear-gradient(135deg,${theme.bg},${theme.bg2})` : theme.bg;
   const enter = theme.enter && !preview;
+  const showBadges = theme.showBadges && badges.length;
+  const cls = [`card-${theme.card}`, `ls-${theme.linkStyle}`, `sh-${theme.avatarShape}`, theme.align === "left" ? "al-left" : "", theme.glow ? "glow" : ""].join(" ");
 
   return `<!doctype html>
 <html lang="en">
@@ -150,24 +169,28 @@ export function renderProfile(p, links, theme, { nonce, preview = false } = {}) 
 <title>${esc(name)} | m16.wtf</title>
 <meta property="og:title" content="${esc(name)}">
 <meta property="og:description" content="${esc(bio.slice(0, 120))}">
-${preview ? '<meta name="robots" content="noindex">' : ""}
+${preview || theme.noindex ? '<meta name="robots" content="noindex">' : ""}
 <link rel="icon" href="/logo.png" type="image/png">
 <style>
-:root{--bg:${theme.bg};--bgfill:${bgfill};--text:${theme.text};--accent:${theme.accent};--font:${FONTS[theme.font]};--dim:${theme.dim / 100}}
+:root{--bg:${theme.bg};--bgfill:${bgfill};--text:${theme.text};--accent:${theme.accent};--font:${FONTS[theme.font]};--dim:${theme.dim / 100};--blur:${theme.blur}px}
 ${CSS}</style>
 </head>
-<body class="card-${theme.card}" data-particles="${theme.particles}" data-cursor="${theme.cursor}" data-typing="${preview ? 0 : theme.typing}" data-tilt="${theme.tilt}" data-volume="${theme.volume}" data-accent="${theme.accent}">
+<body class="${cls}" data-particles="${theme.particles}" data-cursor="${theme.cursor}" data-typing="${preview ? 0 : theme.typing}" data-tilt="${theme.tilt}" data-volume="${theme.volume}" data-accent="${theme.accent}">
 ${bgHtml}<div class="dim"></div>
 ${theme.particles !== "none" ? '<canvas id="fx"></canvas>' : ""}
 ${enter ? `<div id="enter" role="button" tabindex="0"><span>${esc(theme.enterText)}</span></div>` : ""}
 <main id="card">
 ${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="">` : ""}
 <h1>${esc(name)}</h1>
+${p.location ? `<div class="sub">${esc(p.location)}</div>` : ""}
+${showBadges ? `<div class="badges">${badges.map((b) => `<span class="tag" title="${esc(b.desc)}">${esc(b.label)}</span>`).join("")}</div>` : ""}
 ${bio ? `<p class="bio" id="bio" data-text="${esc(bio)}">${esc(bio)}</p>` : ""}
+${socialHtml ? `<div class="socials">${socialHtml}</div>` : ""}
 ${linkHtml}
-<div class="views">${views} ${views === 1 ? "view" : "views"}</div>
+${theme.showViews ? `<div class="views">${views} ${views === 1 ? "view" : "views"}</div>` : ""}
+<div class="foot"><a href="/">m16.wtf</a></div>
 </main>
-${music ? `<audio id="bgm" src="${esc(music)}" loop preload="none"></audio><button id="mute" class="off" aria-label="Toggle music">&#9835;</button>` : ""}
+${music ? `<audio id="bgm" src="${esc(music)}" loop preload="none"></audio>${theme.musicTitle ? `<span id="mt">${esc(theme.musicTitle)}</span>` : ""}<button id="mute" class="off" aria-label="Toggle music">&#9835;</button>` : ""}
 <script nonce="${nonce}">${JS}</script>
 </body>
 </html>`;
