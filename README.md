@@ -17,3 +17,4 @@ npm run dev        # http://localhost:8787/demo
 3. `npm run deploy`
 
 Les secrets (Discord, Stripe) se mettent avec `npx wrangler secret put NOM`, jamais dans le code.
+b
