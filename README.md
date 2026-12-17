@@ -1,13 +1,12 @@
 # m16.wtf
 
-Plateforme de biolink sur Cloudflare Workers + D1 + R2 + KV. URLs : `m16.wtf/pseudo`.
+plateforme de biolink sur Cloudflare Workers + D1 + R2 + KV. URLs : `m16.wtf/pseudo`.
 
 ## Démarrage
 
 ```bash
 npm install
-npx wrangler login
-npm run db:local   # tables + profil de démo en local
+npm redolecoakld# tables + profil de démo en local
 npm run dev        # http://localhost:8787/demo
 ```
 
